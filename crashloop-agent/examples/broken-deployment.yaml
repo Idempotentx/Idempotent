@@ -1,0 +1,42 @@
+# Deliberately reproduces a *real* CrashLoopBackOff: the container starts
+# fine (valid image, valid config) but then crashes because a required
+# environment variable is missing — one of the most common real-world causes.
+#
+# This is intentionally NOT a bad image tag or a missing ConfigMap key —
+# those produce ImagePullBackOff / CreateContainerConfigError instead, a
+# different status this agent doesn't target.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: idempotent-demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broken-app
+  namespace: idempotent-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: broken-app
+  template:
+    metadata:
+      labels:
+        app: broken-app
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              if [ -z "$REQUIRED_CONFIG" ]; then
+                echo "FATAL: REQUIRED_CONFIG environment variable is not set" >&2
+                exit 1
+              fi
+              echo "Starting normally with REQUIRED_CONFIG=$REQUIRED_CONFIG"
+              sleep 3600
+          # REQUIRED_CONFIG is intentionally NOT set here — that's the bug.
+          # Fix it live with:
+          #   kubectl set env deployment/broken-app REQUIRED_CONFIG=hello -n idempotent-demo
