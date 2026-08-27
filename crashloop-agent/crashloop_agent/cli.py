@@ -28,7 +28,18 @@ def report(pod: CrashingPod) -> None:
 
 
 def run_once(namespace: str | None) -> None:
-    for pod in find_crashlooping_pods(namespace):
+    pods = find_crashlooping_pods(namespace)
+    if not pods:
+        print(
+            "No pods currently in CrashLoopBackOff.\n"
+            "Note: CrashLoopBackOff is itself a transient waiting state — a "
+            "crash-looping pod cycles through Running/Error/CrashLoopBackOff "
+            "repeatedly, so a single snapshot can land between windows even "
+            "while a pod is actively crash-looping. If you know something's "
+            "broken, use --watch instead of --once so it can't be missed."
+        )
+        return
+    for pod in pods:
         report(pod)
 
 

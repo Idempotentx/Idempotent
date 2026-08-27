@@ -1,0 +1,56 @@
+# Reveal 5 demo: a case where the agent's diagnosis is directionally
+# correct but incomplete — the real root cause lives outside what
+# `kubectl describe`/`kubectl logs` for THIS pod can show, which is
+# exactly the point Reveal 5 makes about never auto-applying a fix.
+#
+# The "backend" Service below is deliberately broken: its selector
+# matches no real pod (a classic typo/refactor bug), so it has zero
+# endpoints. dependent-app tries to reach it on startup, fails, and
+# crashes into CrashLoopBackOff — but the agent, given only this pod's
+# own context, can at best say "can't reach its backend dependency."
+# It has no visibility into *why* (a Service with no endpoints) without
+# querying the Service separately, which this agent doesn't do.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: idempotent-demo-2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: idempotent-demo-2
+spec:
+  selector:
+    app: backend  # <- matches no pod anywhere in this file, on purpose
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dependent-app
+  namespace: idempotent-demo-2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dependent-app
+  template:
+    metadata:
+      labels:
+        app: dependent-app
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "Connecting to backend..."
+              wget -qO- --timeout=3 http://backend.idempotent-demo-2.svc.cluster.local:8080/ || {
+                echo "FATAL: could not reach backend service" >&2
+                exit 1
+              }
+              sleep 3600

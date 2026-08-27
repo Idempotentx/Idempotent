@@ -38,9 +38,9 @@ cp .env.example .env
 ### Try it against the included example failure
 ```bash
 kubectl apply -f examples/broken-deployment.yaml
-python -m crashloop_agent.cli --once
+python -m crashloop_agent.cli --watch --interval 5
 ```
-The pod should be diagnosed within a few seconds of entering `CrashLoopBackOff`. Fix it and confirm:
+`CrashLoopBackOff` is itself a transient waiting state — the pod cycles through `Running`/`Error`/`CrashLoopBackOff` repeatedly, so `--once` can land its single snapshot between windows even while something's actively crash-looping. `--watch` polls continuously, so it can't miss it — that's the mode to reach for whenever you know something's broken, with `--once` better suited to a periodic health-check-style call (e.g. from cron) than to catching something in the act. Fix it and confirm:
 ```bash
 kubectl set env deployment/broken-app REQUIRED_CONFIG=hello -n idempotent-demo
 ```
